@@ -1,6 +1,6 @@
 """Cleaning from the midterm notebook, packaged as one function for the end-term work.
 
-Every step is the same as in ../notebook.ipynb (sections 2 and 3); only the printing is gone.
+Deterministic cleaning from ../notebook.ipynb; learned shape grouping is deferred until after splitting.
 `load_clean()` returns one row per report (141,247 rows) with the parsed and flagged columns.
 """
 import re
@@ -136,9 +136,7 @@ def load_clean(path=DATA_PATH):
     # shape
     clean["shape_missing"] = clean["shape"].isna()
     clean["shape_clean"] = clean["shape"].str.strip().str.lower().fillna("unknown")
-    counts = clean["shape_clean"].value_counts()
-    rare = counts[counts < 1000].index
-    clean["shape_group"] = clean["shape_clean"].mask(clean["shape_clean"].isin(rare), "other")
+    # Frequency-based shape grouping is learned later on training rows only.
 
     # country and state
     alias_to_group = {a: g for g, aliases in COUNTRY_ALIASES.items() for a in aliases}
