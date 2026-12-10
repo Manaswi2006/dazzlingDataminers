@@ -5,9 +5,10 @@ transformed but never used to select categories, thresholds, or settings.
 """
 import numpy as np
 import pandas as pd
+from scipy.linalg import qr
 
 CATS = ("shape_group", "country_group", "month", "weekday", "us_state")
-FLAGS = ("date_precise", "time_ok", "duration_ok", "shape_missing", "nuforc_hoax", "is_weekend")
+FLAGS = ("date_precise", "shape_missing", "nuforc_hoax")  # duplicate missingness/weekend flags omitted
 QUALITY = ("date_precise", "time_ok", "duration_ok", "shape_missing", "nuforc_hoax",
            "hour_missing", "log10_duration_s_missing")
 RARE_MIN = 1000
@@ -35,18 +36,33 @@ def design(use, fit_mask):
     encoded = []
     for c in CATS:
         values = cats[c].astype("string").fillna("__missing__")
-        levels = sorted(values.loc[fit_mask].unique().tolist())
-        # An unseen category is encoded as all zeros; never learn its name from held-out data.
-        categorical = pd.Series(pd.Categorical(values, categories=levels), index=use.index)
-        encoded.append(pd.get_dummies(categorical, prefix=c, dtype=float))
+        frequencies = values.loc[fit_mask].value_counts()
+        levels = sorted(frequencies.index.tolist())
+        reference = sorted(frequencies[frequencies == frequencies.max()].index.tolist())[0]
+        # Unknown levels map to the explicit training modal reference.
+        values = values.where(values.isin(levels), reference)
+        categorical = pd.Series(pd.Categorical(values, categories=[reference] + [v for v in levels if v != reference]), index=use.index)
+        encoded.append(pd.get_dummies(categorical, prefix=c, dtype=float, drop_first=True))
     X = pd.concat([num, flags, *encoded], axis=1)
     keep = X.loc[fit_mask].std(ddof=0) > 0
     X = X.loc[:, keep]
     arr = X.to_numpy(dtype=float)
     mu, sd = arr[fit_mask].mean(axis=0), arr[fit_mask].std(axis=0)
-    A = np.c_[np.ones(len(X)), (arr - mu) / sd]
+    Z = (arr - mu) / sd
+    # Centering makes the intercept independent of the remaining columns.
+    # A training-only pivoted QR removes residual dependencies (e.g. country/state).
+    # Preserve original feature names/order for the ablation.
+    if Z.shape[1]:
+        _, R, piv = qr(Z[fit_mask], mode="economic", pivoting=True, check_finite=True)
+        diag = np.abs(np.diag(R))
+        tol = np.finfo(float).eps * max(Z[fit_mask].shape) * diag.max()
+        selected = np.sort(piv[:int(np.sum(diag > tol))])
+    else:
+        selected = np.array([], dtype=int)
+    A = np.c_[np.ones(len(X)), Z[:, selected]]
     assert np.isfinite(A).all(), "Non-finite features"
-    return A, list(X.columns)
+    assert np.linalg.matrix_rank(A[fit_mask]) == A.shape[1], "Non-identifiable training design"
+    return A, X.columns[selected].tolist()
 
 def solve(A, b, w=None):
     if w is not None:
@@ -81,10 +97,11 @@ def empirical_sensitivities(A, b, rng, opt):
     assert np.all(s > 0) and min(alphas) >= 1 - 1e-8
     return s, alphas
 
-def coreset_sample(A, b, m, rng, s):
+def coreset_sample(A, b, m, rng, s, return_indices=False):
     p = s / s.sum()
     idx = rng.choice(len(A), m, replace=True, p=p)
-    return A[idx], b[idx], 1.0 / (m * p[idx])
+    result = (A[idx], b[idx], 1.0 / (m * p[idx]))
+    return (*result, idx) if return_indices else result
 
 def validation_size(A_fit, b_fit, A_val, b_val, sizes, reps=5, tolerance=0.01):
     """Choose smallest coreset size on internal validation, before test evaluation.
@@ -93,6 +110,7 @@ def validation_size(A_fit, b_fit, A_val, b_val, sizes, reps=5, tolerance=0.01):
     x = solve(A_fit, b_fit)
     opt = loss(A_fit, b_fit, x)
     base, _ = metrics(A_val, b_val, x)
+    assert base > 0, "Relative validation tolerance undefined at zero baseline RMSE"
     rows = []
     for m in sizes:
         for rep in range(reps):
