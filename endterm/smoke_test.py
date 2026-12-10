@@ -66,6 +66,15 @@ def main():
             runpy.run_path(str(root / "build_report.py"), run_name="__main__")
             assert (root / "RESULTS.md").exists()
             assert len(pd.read_csv(root / "outputs_v2" / "runs.csv")) == 150
+            assert len(pd.read_csv(root / "outputs_v2" / "uniform_replacement_runs.csv")) == 30
+            assert len(pd.read_csv(root / "outputs_v2" / "pareto.csv")) == 36
+            assert len(pd.read_csv(root / "outputs_v2" / "memory_profile.csv")) == 5
+            key = json.loads((root / "outputs_v2" / "key_numbers.json").read_text())
+            assert key["schema_version"] == 3 and key["rank"] == key["d"]
+            (root/"slides").mkdir()
+            shutil.copy2(HERE/"slides"/"collect_numbers.py",root/"slides"/"collect_numbers.py")
+            runpy.run_path(str(root/"slides"/"collect_numbers.py"),run_name="__main__")
+            assert (root/"slides"/"numbers_v2.json").exists()
             print("Synthetic end-to-end notebook/report check passed. No real-data results generated.")
         finally:
             plt.show = old_show
