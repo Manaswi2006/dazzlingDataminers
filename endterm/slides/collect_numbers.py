@@ -23,7 +23,7 @@ def at(meth, m, col):
     return float(med.loc[(meth, m), col])
 
 
-speed = {meth: {int(m): T_full / (at(meth, m, "t_total")) for m in sorted({1000, m0, 20000})}
+speed = {meth: {int(m): T_full / (at(meth, m, "t_total")) for m in key["sizes"]}
          for meth in methods}
 excess = {meth: at(meth, m0, "test_rmse") - full_rmse for meth in methods}
 
