@@ -6,6 +6,10 @@ CSE558 Data Science · Monsoon 2026 · IIIT-Delhi · dazzlingDataminers.
 
 **Status of revised analysis:** The corrected source and verification tests are in this branch. The original 224 MB raw JSON is not committed. The revised real-data notebook has not yet been executed here; do not quote old numerical results as revised results. The earlier `outputs/`, `figures/`, `slides/numbers.json` and `slides/endterm_presentation.pptx` are historical artifacts. The corrected run writes to `outputs_v2/`, `figures_v2/`, `slides/numbers_v2.json` and `slides/endterm_presentation_v2.pptx`. The corrected deck builder refuses legacy numbers. Twelve synthetic unit tests (six original and six additional diagnostics) passed on source copies verified against Git blob hashes. The saved pre-filter train and test ID lists contain 112,998 and 28,249 unique IDs respectively, with zero overlap. The full real-data run remains mandatory.
 
+## Full end-term report
+
+Read [ENDTERM_REPORT.md](ENDTERM_REPORT.md) for the extensive mathematical explanation, guideline-by-guideline mapping, all original measured tables and plots (clearly labelled legacy), interpretation, viva questions and final execution requirements. The shorter [REPORT.md](REPORT.md) documents the revised methodology; generated RESULTS.md will contain corrected real-data findings after execution.
+
 ## Data and setup
 
 Download the raw `nuforc_reports.json` from the [Kaggle UFO Sightings dataset](https://www.kaggle.com/datasets/joebeachcapital/ufo-sightings), originally from NUFORC and scraped by Timothy Renner. Place it at `data/nuforc_reports.json` in the repository root. Use the same original raw file as the midterm, not the preprocessed CSV.
