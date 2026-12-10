@@ -42,7 +42,8 @@ nums = {
     "sens": sens.to_dict(),
     "slopes": slopes.to_dict(),
     "row_norms": rows.to_dict(),
-    "excess_1000": {meth: at(meth, 1000, "test_rmse") - full_rmse for meth in methods},
+    "small_m": key["sizes"][1],
+    "excess_small": {meth: at(meth, key["sizes"][1], "test_rmse") - full_rmse for meth in methods},
     "build_ratio_coreset_uniform": at("coreset", m0, "t_total")
                                    / at("uniform", m0, "t_total"),
     "ablation": pd.read_csv(OUT / "ablation.csv").to_dict(orient="records"),
