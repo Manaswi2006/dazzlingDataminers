@@ -126,7 +126,7 @@ title(s, "1 · Data and problem");
 card(s, 0.6, 1.35, 12.1, 1.1, C.background2, "problem statement");
 text(s, [
   { text: "Problem: ", options: { bold: true, color: C.accent2 } },
-  { text: "predict how long after a sighting the report is filed, y = log(1 + delay in days), from what the report says about the sighting: when, where, what shape, how long it lasted. Least squares, then fewer rows." },
+  { text: "Retrospectively model log(1 + recorded reporting delay). Which summary best preserves accuracy at matched size, including build cost?" },
 ], { x: 0.85, y: 1.5, w: 11.6, h: 0.85, fontSize: 16, valign: "middle" });
 const sz = N.size;
 stat(s, 0.6, 2.75, 2.85, i0(sz["usable, encoded"].rows), "usable reports (of 141,247 cleaned)");
@@ -134,7 +134,7 @@ stat(s, 3.68, 2.75, 2.85, i0(sz["usable, encoded"].columns), "features after one
 stat(s, 6.76, 2.75, 2.85, `${f(sz["usable, encoded"].cells / 1e6, 1)}M`, `cells = rows × features (floor: 3M)`);
 stat(s, 9.84, 2.75, 2.86, i0(N.n), `training rows; ${i0(N.n_test)} test rows (seed 42)`);
 bullets(s, [
-  [{ text: "Source: ", bold: true }, { text: "raw NUFORC reports (Kaggle, 141,261 records), cleaned exactly as in the midterm." }],
+  [{ text: "Source: ", bold: true }, { text: "raw NUFORC reports (Kaggle, 141,261 records), deterministically cleaned; learned transforms fit on training only." }],
   [{ text: "Features: ", bold: true }, { text: "year, day, hour, log10 duration (+ missing flags), 6 quality flags, one-hot shape, country, month, weekday and US state; standardised on the training set." }],
   [{ text: "Left out: ", bold: true }, { text: "reported and posted dates and both delay columns, because they are the answer." }],
   [{ text: "Split: ", bold: true }, { text: "the midterm's 80/20 random split (seed 42), made once and reused by every run. Retrospective filed-report modelling; chronological validation within training probes temporal shift." }],
@@ -145,11 +145,11 @@ s.addNotes(`Rows: people's reports with a valid date and a delay of at least -1 
 s = pres.addSlide({ masterName: "CONTENT", sectionTitle: "Data and model" });
 title(s, "2 · Model: least squares");
 bullets(s, [
-  [{ text: "Least squares = MLE ", bold: true }, { text: "when the noise is Gaussian (L9). Loss F(P, x) = Σ (aᵢᵀx − bᵢ)²." }],
+  [{ text: "Least squares = MLE ", bold: true }, { text: "when the noise is Gaussian (L9). Training SSE = Σ (aᵢᵀx − bᵢ)²; Plot 4 uses mean loss." }],
   [{ text: "Why it fits: ", bold: true }, { text: "a continuous target; a numerical optimum x*, so opt and the gaps are measurable; prediction vectors can be compared (Plot 5); and the sketching results of L21–L22 are about this loss." }],
   [{ text: "Tuned on a 20% slice of the training set, ", bold: true }, { text: "never on test." }],
-  [{ text: "Ridge (MAP, L10) ", bold: true }, { text: `picks λ = ${N.lam_best}: the prior adds nothing with 110k rows for 108 weights.` }],
-  [{ text: "PCR (top-k singular vectors, L20) ", bold: true }, { text: `selects k = ${N.k_best} directions; k = 10 adds ${f(N.pcr10_loss, 2)} to the test RMSE.` }],
+  [{ text: "Ridge (MAP, L10) ", bold: true }, { text: `picks λ = ${N.lam_best}: chosen by inner validation.` }],
+  [{ text: "PCR (top-k singular vectors, L20) ", bold: true }, { text: `selects k = ${N.k_best} directions; k = 10 changes test RMSE by ${f(N.pcr10_loss, 2)}.` }],
 ], { x: 0.6, y: 1.45, w: 5.6, h: 5.3, fontSize: 15 });
 const mrows = N.models.map((r) => [
   { text: r.model, bold: r.model.startsWith("least") },
@@ -202,9 +202,9 @@ table(s, ["Method", "m = 1k", "m = 5k", "m = 20k"], [
 ], { x: 7.7, y: 1.8, w: 5.0, colW: [2.45, 0.85, 0.85, 0.85], rowH: 0.4, fontSize: 13 });
 bullets(s, [
   [{ text: `T_full = ${f(N.T_full, 2)} s `, bold: true }, { text: "(median of 5 full lstsq fits)." }],
-  [{ text: "Sampling builds in milliseconds; ", bold: true }, { text: "training on the summary is what grows with m." }],
+  [{ text: "Sampling construction: ", bold: true }, { text: "compare solid total-time and dotted training-only curves." }],
   [{ text: "The coreset pays for 5 rough fits ", bold: true }, { text: `and five full residual passes: ${f(N.build_ratio_coreset_uniform, 1)}× the time of uniform at m = ${i0(m0)}.` }],
-  [{ text: "The dense Gaussian sketch is slower than solving the full problem: ", bold: true }, { text: "L22's rule, a sketch must cost less to apply than the problem costs to solve." }],
+  [{ text: "Dense Gaussian construction: ", bold: true }, { text: "may dominate total time; check the measured speed ratio." }],
 ], { x: 7.7, y: 4.4, w: 5.0, h: 2.5, fontSize: 13.5 });
 s.addNotes("Wall-clock medians of build + train, including row norms. Speed-up is relative to full NumPy lstsq, not an optimized solver or ingestion. Compare ridge and pivoted QR as practical alternatives.");
 
@@ -232,7 +232,7 @@ text(s, [
   { text: "Takeaway: ", options: { bold: true } },
   { text: `The top 1% of rows hold ${pct(N.sens['share of S in top 1% of rows'], 1)} of S. These are empirical scores, not a certified uniform sensitivity bound.` },
 ], { x: 6.3, y: 5.75, w: 6.4, h: 1.05, fontSize: 13 });
-s.addNotes("S is small (about 2.7) because the five rough models are already close to optimal (alpha under 1.2), so each s_i is close to the row's share of the loss plus 1/n. The rough models are refit in every repetition.");
+s.addNotes("The prescribed score total lies in [2,6]. The histogram is one run; rough models are refit at each size and repetition.");
 
 // 6. Coreset: gaps
 s = pres.addSlide({ masterName: "CONTENT", sectionTitle: "Coreset" });
@@ -249,7 +249,7 @@ s.addNotes("Plot 3 measures training approximation, not a proved universal guara
 // 7. Coreset: parameters
 s = pres.addSlide({ masterName: "CONTENT", sectionTitle: "Coreset" });
 title(s, "7 · Coreset vs uniform: model difference");
-figure(s, "plot5_param_diff.png", 0.5, 1.3, 7.0, 4.6, "Plot 5: relative parameter difference vs coreset size");
+figure(s, "plot5_param_diff.png", 0.5, 1.3, 7.0, 4.6, "Plot 5: relative prediction difference vs coreset size");
 const sl = N.slopes;
 stat(s, 7.85, 1.45, 2.35, f(sl.coreset["plot 3 gap_train"], 2), "slope of Plot 3 (coreset, log–log)", { size: 28 });
 stat(s, 10.35, 1.45, 2.35, f(sl.coreset["plot 5 param_diff"], 2), "slope of Plot 5 (coreset, log–log)", { size: 28 });
@@ -263,7 +263,7 @@ s.addNotes(`Uniform slopes: Plot 3 ${f(sl.uniform["plot 3 gap_train"], 2)}, Plot
 // 8. Conclusion
 pres.addSection({ title: "Conclusion" });
 s = pres.addSlide({ masterName: "CONCLUSION_DARK", sectionTitle: "Conclusion" });
-s.addText(`Use a ${i0(m0)}-row coreset: ${pct(m0 / N.n, 1)} of the training set`, { placeholder: "title" });
+s.addText(`Validation-selected coreset: ${i0(m0)} rows (${pct(m0 / N.n, 1)} of training)`, { placeholder: "title" });
 const cs = C0.coreset, un = C0.uniform, ls = C0["length-squared"];
 const dstat = (x, big, label) => {
   card(s, x, 2.0, 2.85, 1.85, "1C2541", `conclusion ${label}`);
@@ -272,12 +272,12 @@ const dstat = (x, big, label) => {
 };
 dstat(0.8, `${pct(cs.rmse / N.full_rmse - 1, 2)}`, `test RMSE ${f(cs.rmse, 4)} vs ${f(N.full_rmse, 4)} (full)`);
 dstat(3.83, `${f(cs.r2 - N.full_r2, 3)}`, `test R² ${f(cs.r2, 3)} vs ${f(N.full_r2, 3)} (full)`);
-dstat(6.86, `${f(N.speedup.coreset[m0], 0)}×`, `full / summary time: ${f(N.T_full,3)} / ${f(cs.t_total,3)} s`);
+dstat(6.86, `${f(N.speedup.coreset[m0], 2)}×`, `full ${f(N.T_full,3)} s; summary ${f(cs.t_total,3)} s; save ${f(N.T_full-cs.t_total,3)} s`);
 dstat(9.89, `${pct((un.rmse - cs.rmse) / un.rmse, 2)}`, `RMSE reduction vs uniform (${f(un.rmse, 4)} to ${f(cs.rmse, 4)})`);
 bullets(s, [
   [{ text: "Coreset vs uniform: ", bold: true, color: HEX.accent1 }, { text: `Training gaps ${pct(cs.gap_train,2)} vs ${pct(un.gap_train,2)}; total time ${f(cs.t_total,3)} vs ${f(un.t_total,3)} s. ${N.paired.reduce((a,b)=>a+b.coreset_rmse_wins,0)}/${N.paired.reduce((a,b)=>a+b.repetitions,0)} matched RMSE wins (descriptive).` }],
   [{ text: "Length-squared vs uniform: ", bold: true, color: HEX.accent1 }, { text: `RMSE ${f(ls.rmse,4)} vs uniform ${f(un.rmse,4)}; ${f(N.speedup["length-squared"][m0],2)}× full-OLS speed ratio, including row norms.` }],
-  [{ text: "Caveats: ", bold: true, color: HEX.accent1 }, { text: "Retrospective reports; finite time window, empirical scores, hardware-specific timings; see ablation and QR comparison." }],
+  [{ text: "Caveats: ", bold: true, color: HEX.accent1 }, { text: "Retrospective data; finite time window; empirical scores; speed ratios relative to full NumPy lstsq. Check ablation and alternative solver." }],
 ], { x: 0.8, y: 4.3, w: 11.8, h: 2.6, fontSize: 15, color: C.background1 });
 s.addNotes("The size was chosen using inner validation only, not test RMSE. See REPORT.md and outputs_v2 for ablations, timing and limitations.");
 
