@@ -5,9 +5,10 @@ const fs = require("fs");
 const pptxgen = require("pptxgenjs");
 
 const HERE = __dirname;
-const FIG = path.join(HERE, "..", "figures");
-const N = JSON.parse(fs.readFileSync(path.join(HERE, "numbers.json"), "utf8"));
-const OUTFILE = path.join(HERE, "endterm_presentation.pptx");
+const FIG = path.join(HERE, "..", "figures_v2");
+const N = JSON.parse(fs.readFileSync(path.join(HERE, "numbers_v2.json"), "utf8"));
+if (N.schema_version !== 2) throw new Error("Run corrected notebook and collect_numbers.py first");
+const OUTFILE = path.join(HERE, "endterm_presentation_v2.pptx");
 
 const THEME = {
   name: "Night Sky",
@@ -112,7 +113,7 @@ pres.addSection({ title: "Opening" });
 let s = pres.addSlide({ masterName: "TITLE_DARK", sectionTitle: "Opening" });
 s.addText("How few reports does least squares need?", { placeholder: "title" });
 s.addText([
-  { text: "Scaling a reporting-delay model on 110,920 NUFORC sighting reports with sampling, sketches and a coreset", options: { breakLine: true } },
+  { text: "Scaling a reporting-delay model on recorded NUFORC sighting reports with sampling, sketches and a coreset", options: { breakLine: true } },
   { text: " ", options: { breakLine: true, fontSize: 10 } },
   { text: "CSE558 Data Science · Monsoon 2026 · IIIT-Delhi · group dazzlingDataminers", options: { fontSize: 14, color: HEX.accent1 } },
 ], { placeholder: "body" });
@@ -136,19 +137,19 @@ bullets(s, [
   [{ text: "Source: ", bold: true }, { text: "raw NUFORC reports (Kaggle, 141,261 records), cleaned exactly as in the midterm." }],
   [{ text: "Features: ", bold: true }, { text: "year, day, hour, log10 duration (+ missing flags), 6 quality flags, one-hot shape, country, month, weekday and US state; standardised on the training set." }],
   [{ text: "Left out: ", bold: true }, { text: "reported and posted dates and both delay columns, because they are the answer." }],
-  [{ text: "Split: ", bold: true }, { text: "the midterm's 80/20 random split (seed 42), made once and reused by every run. Random, not by year: a 1970s sighting filed in 2010 is not a forecast, and year is a feature." }],
+  [{ text: "Split: ", bold: true }, { text: "the midterm's 80/20 random split (seed 42), made once and reused by every run. Retrospective filed-report modelling; chronological validation within training probes temporal shift." }],
 ], { x: 0.6, y: 4.35, w: 12.1, h: 2.5, fontSize: 15 });
-s.addNotes(`Rows: people's reports with a valid date and a delay of at least -1 day (-1 is the time-zone case, set to 0). Target median is log(2): half of all reports are filed within a day, a quarter after 19 days. Encoded size ${i0(sz["usable, encoded"].rows)} x ${sz["usable, encoded"].columns} = ${i0(sz["usable, encoded"].cells)} cells.`);
+s.addNotes(`Rows: people's reports with a valid date and a delay of at least -1 day (-1 clipped to zero by convention). Sighting year may reflect the finite observation window. Quality flags may be retrospective. Encoded size ${i0(sz["usable, encoded"].rows)} x ${sz["usable, encoded"].columns} = ${i0(sz["usable, encoded"].cells)} cells.`);
 
 // 2. Model
 s = pres.addSlide({ masterName: "CONTENT", sectionTitle: "Data and model" });
 title(s, "2 · Model: least squares");
 bullets(s, [
   [{ text: "Least squares = MLE ", bold: true }, { text: "when the noise is Gaussian (L9). Loss F(P, x) = Σ (aᵢᵀx − bᵢ)²." }],
-  [{ text: "Why it fits: ", bold: true }, { text: "a continuous target; a closed-form optimum x*, so opt and the gaps are exact; parameters we can compare directly (Plot 5); and the sketching results of L21–L22 are about this loss." }],
+  [{ text: "Why it fits: ", bold: true }, { text: "a continuous target; a numerical optimum x*, so opt and the gaps are measurable; prediction vectors can be compared (Plot 5); and the sketching results of L21–L22 are about this loss." }],
   [{ text: "Tuned on a 20% slice of the training set, ", bold: true }, { text: "never on test." }],
   [{ text: "Ridge (MAP, L10) ", bold: true }, { text: `picks λ = ${N.lam_best}: the prior adds nothing with 110k rows for 108 weights.` }],
-  [{ text: "PCR (top-k singular vectors, L20) ", bold: true }, { text: `picks all k = ${N.k_best} directions; k = 10 adds ${f(N.pcr10_loss, 2)} to the test RMSE.` }],
+  [{ text: "PCR (top-k singular vectors, L20) ", bold: true }, { text: `selects k = ${N.k_best} directions; k = 10 adds ${f(N.pcr10_loss, 2)} to the test RMSE.` }],
 ], { x: 0.6, y: 1.45, w: 5.6, h: 5.3, fontSize: 15 });
 const mrows = N.models.map((r) => [
   { text: r.model, bold: r.model.startsWith("least") },
@@ -160,15 +161,15 @@ table(s, ["Model (fit on full training set)", "Test RMSE", "Test R²", "Fit (s)"
 card(s, 6.6, 4.6, 6.1, 1.4, C.background2, "model takeaway");
 text(s, [
   { text: `Least squares explains ${pct(N.full_r2, 0)} of the variance in log delay`, options: { bold: true, breakLine: true } },
-  { text: `Test RMSE ${f(N.full_rmse, 3)} vs ${f(N.models.find((r) => r.model === "mean only")["test RMSE"], 3)} for the mean. Regularising or compressing the features does not help, so plain least squares is the model we scale.` },
+  { text: `Test RMSE ${f(N.full_rmse, 3)} vs ${f(N.models.find((r) => r.model === "mean only")["test RMSE"], 3)} for the mean. We scale OLS as a fixed reference objective; ridge and PCR are validation-tuned comparators.` },
 ], { x: 6.85, y: 4.75, w: 5.6, h: 1.15, fontSize: 14 });
-s.addNotes("Fit times use numpy lstsq (SVD-based) for least squares and PCR, and the normal equations for ridge. Every summary is solved with the same lstsq call, so all times on the next slides compare like with like.");
+s.addNotes("Fit times are medians. OLS summaries share NumPy lstsq; ridge uses a different solver. The full-data pivoted QR comparison and year/quality ablations are in outputs_v2. Do not generalize speed-ups to all solvers.");
 
 // 3. Sampling or sketching
 pres.addSection({ title: "Scaling" });
 s = pres.addSlide({ masterName: "CONTENT", sectionTitle: "Scaling" });
 title(s, "3 · Fewer rows: sampling and sketching");
-text(s, [{ text: "We reduce rows only and keep all 108 columns fixed: n = 110,920 rows against d = 108 columns. Least squares sees the data only through DᵀD, with D = [A b].", options: {} }],
+text(s, [{ text: `Rows only: n = ${i0(N.n)}, d = ${N.d}, numerical rank = ${N.rank}. Least squares uses DᵀD, with D = [A b].`, options: {} }],
   { x: 0.6, y: 1.35, w: 5.3, h: 0.85, fontSize: 14 });
 const methods = [
   ["Length-squared sampling (L21)", `pᵢ proportional to ‖[aᵢ bᵢ]‖², weight 1/(m pᵢ): the best AMM probabilities for DᵀD. Rows are uneven: the largest has ${i0(N.row_norms["max / median"])}× the median ‖row‖² (rare states and shapes).`, C.accent4],
@@ -184,7 +185,7 @@ methods.forEach(([h, b, col], k) => {
 figure(s, "plot1_rmse_vs_m.png", 6.15, 1.3, 6.6, 4.4, "Plot 1: test RMSE vs rows kept");
 text(s, [
   { text: "Takeaway: ", options: { bold: true } },
-  { text: `at m = 1,000 length-squared and the coreset add ${f(N.excess_1000['length-squared'], 3)} and ${f(N.excess_1000.coreset, 3)} to the full-model RMSE, uniform adds ${f(N.excess_1000.uniform, 3)}. By m = ${i0(m0)} every method is within ${f(100 * Math.max(...Object.values(C0).map((v) => v.excess_rmse)) / N.full_rmse, 1)}% of it.` },
+  { text: `at m = 1,000 length-squared and the coreset add ${f(N.excess_1000['length-squared'], 3)} and ${f(N.excess_1000.coreset, 3)} to the full-model RMSE, uniform adds ${f(N.excess_1000.uniform, 3)}. Selected m = ${i0(m0)} by validation (${N.validation_met ? "1% tolerance met" : "tolerance unmet; largest size"}).` },
 ], { x: 6.25, y: 5.8, w: 6.45, h: 0.95, fontSize: 13 });
 s.addNotes("Each point is the median of 5 runs with new seeds; bars are min to max. Uniform draws m rows without replacement. The coreset curve is explained on slides 5 to 7. Sizes: 500, 1,000, 2,000, 5,000, 10,000, 20,000 rows.");
 
@@ -202,10 +203,10 @@ table(s, ["Method", "m = 1k", "m = 5k", "m = 20k"], [
 bullets(s, [
   [{ text: `T_full = ${f(N.T_full, 2)} s `, bold: true }, { text: "(median of 5 full lstsq fits)." }],
   [{ text: "Sampling builds in milliseconds; ", bold: true }, { text: "training on the summary is what grows with m." }],
-  [{ text: "The coreset pays for 5 rough fits ", bold: true }, { text: `and one pass of residuals: ${f(N.build_ratio_coreset_uniform, 1)}× the time of uniform at m = ${i0(m0)}.` }],
+  [{ text: "The coreset pays for 5 rough fits ", bold: true }, { text: `and five full residual passes: ${f(N.build_ratio_coreset_uniform, 1)}× the time of uniform at m = ${i0(m0)}.` }],
   [{ text: "The dense Gaussian sketch is slower than solving the full problem: ", bold: true }, { text: "L22's rule, a sketch must cost less to apply than the problem costs to solve." }],
 ], { x: 7.7, y: 4.4, w: 5.0, h: 2.5, fontSize: 13.5 });
-s.addNotes("Times are wall-clock on one laptop and vary from run to run; the speed-up table is recomputed every time the notebook runs. Note: ridge via the normal equations took about 0.09 s on the full data, so a cheaper exact solver also exists. We kept one solver (lstsq) everywhere so every speed-up compares the same computation.");
+s.addNotes("Wall-clock medians of build + train, including row norms. Speed-up is relative to full NumPy lstsq, not an optimized solver or ingestion. Compare ridge and pivoted QR as practical alternatives.");
 
 // 5. Coreset: sensitivities
 pres.addSection({ title: "Coreset" });
@@ -229,7 +230,7 @@ stat(s, 4.24, 5.15, 1.7, pct(N.sens["share of S in top 1% of rows"], 1), "of S i
 figure(s, "sensitivity_hist.png", 6.2, 1.3, 6.55, 4.3, "Histogram of s_i / S on log axes");
 text(s, [
   { text: "Takeaway: ", options: { bold: true } },
-  { text: `sᵢ/S spans only about one decade and the top 1% of rows hold ${pct(N.sens['share of S in top 1% of rows'], 1)} of S, so no handful of rows dominates the loss. A coreset can beat uniform here, but only modestly.` },
+  { text: `The top 1% of rows hold ${pct(N.sens['share of S in top 1% of rows'], 1)} of S. These are empirical scores, not a certified uniform sensitivity bound.` },
 ], { x: 6.3, y: 5.75, w: 6.4, h: 1.05, fontSize: 13 });
 s.addNotes("S is small (about 2.7) because the five rough models are already close to optimal (alpha under 1.2), so each s_i is close to the row's share of the loss plus 1/n. The rough models are refit in every repetition.");
 
@@ -240,10 +241,10 @@ figure(s, "plot3_gap_train.png", 0.5, 1.3, 6.1, 4.0, "Plot 3: training gap vs co
 figure(s, "plot4_gap_test.png", 6.75, 1.3, 6.1, 4.0, "Plot 4: test gap vs coreset size");
 const gr = N.gap_ratio;
 const grVals = Object.values(gr);
-stat(s, 0.6, 5.45, 3.9, `${f(Math.min(...grVals), 1)}–${f(Math.max(...grVals), 1)}×`, "smaller training gap than uniform, across all six sizes", { size: 26 });
+stat(s, 0.6, 5.45, 3.9, `${f(Math.min(...grVals), 1)}–${f(Math.max(...grVals), 1)}×`, "uniform / coreset training-gap ratio across sizes", { size: 26 });
 stat(s, 4.72, 5.45, 3.9, `${pct(C0.coreset.gap_train)} vs ${pct(C0.uniform.gap_train)}`, `training gap at m = ${i0(m0)}, coreset vs uniform`, { size: 26 });
 stat(s, 8.84, 5.45, 3.86, `${pct(C0.coreset.gap_test)} vs ${pct(C0.uniform.gap_test)}`, `test gap at m = ${i0(m0)} (full model: ${pct(N.base_test_gap, 2)})`, { size: 26 });
-s.addNotes("Plot 3 is on the training set, which is what the coreset guarantee bounds. Plot 4 uses the per-row loss so the train and test sets are on one scale; the dashed line is the full model's own train-to-test gap, which no summary can go below. Both gaps fall roughly as 1/m.");
+s.addNotes("Plot 3 measures training approximation, not a proved universal guarantee. Plot 4 defines F as mean loss to compare unequal split sizes; the raw summed-SSE interpretation is in figures_v2/plot4_literal_sse. The dashed line is a reference, not a lower bound.");
 
 // 7. Coreset: parameters
 s = pres.addSlide({ masterName: "CONTENT", sectionTitle: "Coreset" });
@@ -253,11 +254,11 @@ const sl = N.slopes;
 stat(s, 7.85, 1.45, 2.35, f(sl.coreset["plot 3 gap_train"], 2), "slope of Plot 3 (coreset, log–log)", { size: 28 });
 stat(s, 10.35, 1.45, 2.35, f(sl.coreset["plot 5 param_diff"], 2), "slope of Plot 5 (coreset, log–log)", { size: 28 });
 bullets(s, [
-  [{ text: "Plot 5 falls about half as fast as Plot 3. ", bold: true }, { text: "For least squares F(P, y) − opt = ‖A(y − x*)‖², so the loss gap is the parameter error squared: slope ≈ −1 against ≈ −½." }],
-  [{ text: `At m = ${i0(m0)}: `, bold: true }, { text: `‖y* − x*‖/‖x*‖ = ${f(C0.coreset.param_diff, 3)} (coreset) and ${f(C0.uniform.param_diff, 3)} (uniform).` }],
-  [{ text: "The weights move more than the predictions: ", bold: true }, { text: "rare one-hot columns are seen by few sampled rows, so their weights are noisy while the loss barely changes." }],
+  [{ text: "Compare the observed slopes. ", bold: true }, { text: "For OLS, F(P,y) − opt = ‖A(y − x*)‖². Plot 5 measures test prediction distance; the slope relationship is empirical, not exact." }],
+  [{ text: `At m = ${i0(m0)}: `, bold: true }, { text: `‖A_test(y* − x*)‖/‖A_test x*‖ = ${f(C0.coreset.param_diff, 3)} (coreset) and ${f(C0.uniform.param_diff, 3)} (uniform).` }],
+  [{ text: "Why compare predictions: ", bold: true }, { text: "one-hot columns and quality flags can be linearly dependent; individual coefficients need not be identifiable." }],
 ], { x: 7.85, y: 3.05, w: 4.85, h: 3.8, fontSize: 14 });
-s.addNotes(`Uniform slopes: Plot 3 ${f(sl.uniform["plot 3 gap_train"], 2)}, Plot 5 ${f(sl.uniform["plot 5 param_diff"], 2)}. Parameters are compared directly because least-squares weights have no symmetry or ordering problem.`);
+s.addNotes(`Uniform slopes: Plot 3 ${f(sl.uniform["plot 3 gap_train"], 2)}, Plot 5 ${f(sl.uniform["plot 5 param_diff"], 2)}. The design may be rank deficient, so compare predictions rather than coefficient vectors.`);
 
 // 8. Conclusion
 pres.addSection({ title: "Conclusion" });
@@ -269,19 +270,21 @@ const dstat = (x, big, label) => {
   text(s, big, { x: x + 0.2, y: 2.15, w: 2.45, h: 0.8, fontFace: THEME.headFontFace, fontSize: 30, bold: true, color: C.accent1, valign: "middle" });
   text(s, label, { x: x + 0.2, y: 2.95, w: 2.45, h: 0.85, fontSize: 13, color: C.background1 });
 };
-dstat(0.8, `+${pct(cs.rmse / N.full_rmse - 1, 2)}`, `test RMSE ${f(cs.rmse, 4)} vs ${f(N.full_rmse, 4)} (full)`);
+dstat(0.8, `${pct(cs.rmse / N.full_rmse - 1, 2)}`, `test RMSE ${f(cs.rmse, 4)} vs ${f(N.full_rmse, 4)} (full)`);
 dstat(3.83, `${f(cs.r2 - N.full_r2, 3)}`, `test R² ${f(cs.r2, 3)} vs ${f(N.full_r2, 3)} (full)`);
-dstat(6.86, `${f(N.speedup.coreset[m0], 0)}×`, `faster: ${f(cs.t_total, 2)} s vs ${f(N.T_full, 2)} s, saving ${f(N.T_full - cs.t_total, 2)} s per fit`);
-dstat(9.89, `${pct(1 - cs.excess_rmse / un.excess_rmse, 0)}`, `less excess test RMSE than uniform (${f(cs.excess_rmse, 4)} vs ${f(un.excess_rmse, 4)})`);
+dstat(6.86, `${f(N.speedup.coreset[m0], 0)}×`, `full / summary time: ${f(N.T_full,3)} / ${f(cs.t_total,3)} s`);
+dstat(9.89, `${pct((un.rmse - cs.rmse) / un.rmse, 2)}`, `RMSE reduction vs uniform (${f(un.rmse, 4)} to ${f(cs.rmse, 4)})`);
 bullets(s, [
-  [{ text: "Coreset vs uniform: ", bold: true, color: HEX.accent1 }, { text: `${f(gr[m0], 2)}× smaller training gap and ${pct(1 - cs.gap_test / un.gap_test, 0)} smaller test gap at m = ${i0(m0)}; it wins at every size.` }],
-  [{ text: "Length-squared vs uniform: ", bold: true, color: HEX.accent1 }, { text: `${pct(1 - ls.excess_rmse / un.excess_rmse, 0)} less excess RMSE at m = ${i0(m0)} and ${f(N.speedup["length-squared"][m0], 0)}× faster than T_full, with no rough models to fit.` }],
-  [{ text: "Caveats: ", bold: true, color: HEX.accent1 }, { text: "sensitivities are fairly flat here, so the wins are modest. The dense Gaussian sketch costs more than the full solve. Times are one laptop's." }],
+  [{ text: "Coreset vs uniform: ", bold: true, color: HEX.accent1 }, { text: `Training gaps ${pct(cs.gap_train,2)} vs ${pct(un.gap_train,2)}; total time ${f(cs.t_total,3)} vs ${f(un.t_total,3)} s. ${N.paired.reduce((a,b)=>a+b.coreset_rmse_wins,0)}/${N.paired.reduce((a,b)=>a+b.repetitions,0)} matched RMSE wins (descriptive).` }],
+  [{ text: "Length-squared vs uniform: ", bold: true, color: HEX.accent1 }, { text: `RMSE ${f(ls.rmse,4)} vs uniform ${f(un.rmse,4)}; ${f(N.speedup["length-squared"][m0],2)}× full-OLS speed ratio, including row norms.` }],
+  [{ text: "Caveats: ", bold: true, color: HEX.accent1 }, { text: "Retrospective reports; finite time window, empirical scores, hardware-specific timings; see ablation and QR comparison." }],
 ], { x: 0.8, y: 4.3, w: 11.8, h: 2.6, fontSize: 15, color: C.background1 });
-s.addNotes("The chosen size is the smallest where the coreset's median test RMSE is within 1% of the full model. Code and outputs: github.com/HardikGargg/dazzlingDataminers, folder endterm/.");
+s.addNotes("The size was chosen using inner validation only, not test RMSE. See REPORT.md and outputs_v2 for ablations, timing and limitations.");
 
 pres.writeFile({ fileName: OUTFILE }).then(async () => {
-  const { applyTheme } = require(process.env.APPLY_THEME);
-  await applyTheme(OUTFILE, THEME);
+  if (process.env.APPLY_THEME) {
+    const { applyTheme } = require(process.env.APPLY_THEME);
+    await applyTheme(OUTFILE, THEME);
+  }
   console.log("wrote", OUTFILE);
 });
