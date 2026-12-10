@@ -7,7 +7,7 @@ const pptxgen = require("pptxgenjs");
 const HERE = __dirname;
 const FIG = path.join(HERE, "..", "figures_v2");
 const N = JSON.parse(fs.readFileSync(path.join(HERE, "numbers_v2.json"), "utf8"));
-if (N.schema_version !== 2) throw new Error("Run corrected notebook and collect_numbers.py first");
+if (N.schema_version !== 3) throw new Error("Run corrected notebook and collect_numbers.py first");
 const OUTFILE = path.join(HERE, "endterm_presentation_v2.pptx");
 
 const THEME = {
@@ -110,14 +110,7 @@ function table(slide, header, rows, o) {
 
 // 0. Title
 pres.addSection({ title: "Opening" });
-let s = pres.addSlide({ masterName: "TITLE_DARK", sectionTitle: "Opening" });
-s.addText("How few reports does least squares need?", { placeholder: "title" });
-s.addText([
-  { text: "Scaling a reporting-delay model on recorded NUFORC sighting reports with sampling, sketches and a coreset", options: { breakLine: true } },
-  { text: " ", options: { breakLine: true, fontSize: 10 } },
-  { text: "CSE558 Data Science · Monsoon 2026 · IIIT-Delhi · group dazzlingDataminers", options: { fontSize: 14, color: HEX.accent1 } },
-], { placeholder: "body" });
-s.addNotes("We continue the midterm NUFORC project. This time the question is about training: how small a summary of the training rows gives the same least-squares model, and how much time that saves.");
+let s;
 
 // 1. Data and problem
 pres.addSection({ title: "Data and model" });
@@ -135,7 +128,7 @@ stat(s, 6.76, 2.75, 2.85, `${f(sz["usable, encoded"].cells / 1e6, 1)}M`, `cells 
 stat(s, 9.84, 2.75, 2.86, i0(N.n), `training rows; ${i0(N.n_test)} test rows (seed 42)`);
 bullets(s, [
   [{ text: "Source: ", bold: true }, { text: "raw NUFORC reports (Kaggle, 141,261 records), deterministically cleaned; learned transforms fit on training only." }],
-  [{ text: "Features: ", bold: true }, { text: "year, day, hour, log10 duration (+ missing flags), 6 quality flags, one-hot shape, country, month, weekday and US state; standardised on the training set." }],
+  [{ text: "Features: ", bold: true }, { text: "year, day, hour, log10 duration (+ missing flags), 3 quality flags, one-hot shape, country, month, weekday and US state; reference-coded, standardized and rank-filtered using training only." }],
   [{ text: "Left out: ", bold: true }, { text: "reported and posted dates and both delay columns, because they are the answer." }],
   [{ text: "Split: ", bold: true }, { text: "the midterm's 80/20 random split (seed 42), made once and reused by every run. Retrospective filed-report modelling; chronological validation within training probes temporal shift." }],
 ], { x: 0.6, y: 4.35, w: 12.1, h: 2.5, fontSize: 15 });
@@ -163,13 +156,13 @@ text(s, [
   { text: `Least squares explains ${pct(N.full_r2, 0)} of the variance in log delay`, options: { bold: true, breakLine: true } },
   { text: `Test RMSE ${f(N.full_rmse, 3)} vs ${f(N.models.find((r) => r.model === "mean only")["test RMSE"], 3)} for the mean. We scale OLS as a fixed reference objective; ridge and PCR are validation-tuned comparators.` },
 ], { x: 6.85, y: 4.75, w: 5.6, h: 1.15, fontSize: 14 });
-s.addNotes("Fit times are medians. OLS summaries share NumPy lstsq; ridge uses a different solver. The full-data pivoted QR comparison and year/quality ablations are in outputs_v2. Do not generalize speed-ups to all solvers.");
+s.addNotes(`Fit times are medians. Year-only RMSE ${f(N.ablation.find(r=>r.model==="year only")["test RMSE"],4)}; no-year RMSE ${f(N.ablation.find(r=>r.model==="without year")["test RMSE"],4)}. OLS summaries share NumPy lstsq; ridge uses a different solver. See full-data QR and Gram diagnostics. Do not generalize speed-ups to all solvers.`);
 
 // 3. Sampling or sketching
 pres.addSection({ title: "Scaling" });
 s = pres.addSlide({ masterName: "CONTENT", sectionTitle: "Scaling" });
 title(s, "3 · Fewer rows: sampling and sketching");
-text(s, [{ text: `Rows only: n = ${i0(N.n)}, d = ${N.d}, numerical rank = ${N.rank}. Least squares uses DᵀD, with D = [A b].`, options: {} }],
+text(s, [{ text: `Rows only: n = ${i0(N.n)}, d = ${N.d}, rank = ${N.rank}, κ(A) = ${f(N.condition_number,1)}. D = [A b].`, options: {} }],
   { x: 0.6, y: 1.35, w: 5.3, h: 0.85, fontSize: 14 });
 const methods = [
   ["Length-squared sampling (L21)", `pᵢ proportional to ‖[aᵢ bᵢ]‖², weight 1/(m pᵢ): the best AMM probabilities for DᵀD. Rows are uneven: the largest has ${i0(N.row_norms["max / median"])}× the median ‖row‖² (rare states and shapes).`, C.accent4],
@@ -232,7 +225,7 @@ text(s, [
   { text: "Takeaway: ", options: { bold: true } },
   { text: `The top 1% of rows hold ${pct(N.sens['share of S in top 1% of rows'], 1)} of S. These are empirical scores, not a certified uniform sensitivity bound.` },
 ], { x: 6.3, y: 5.75, w: 6.4, h: 1.05, fontSize: 13 });
-s.addNotes("The prescribed score total lies in [2,6]. The histogram is one run; rough models are refit at each size and repetition.");
+s.addNotes(`The prescribed score total lies in [2,6]. The histogram is one run; rough models are refit at each size and repetition. Spearman correlation with normalized augmented leverage: ${f(N.leverage[0].spearman_rho,3)}. No universal sensitivity guarantee is claimed.`);
 
 // 6. Coreset: gaps
 s = pres.addSlide({ masterName: "CONTENT", sectionTitle: "Coreset" });
@@ -260,7 +253,24 @@ bullets(s, [
 ], { x: 7.85, y: 3.05, w: 4.85, h: 3.8, fontSize: 14 });
 s.addNotes(`Uniform slopes: Plot 3 ${f(sl.uniform["plot 3 gap_train"], 2)}, Plot 5 ${f(sl.uniform["plot 5 param_diff"], 2)}. The design may be rank deficient, so compare predictions rather than coefficient vectors.`);
 
-// 8. Conclusion
+// 8. Accuracy/runtime trade-off (supplementary; not a test-driven selection rule)
+s = pres.addSlide({ masterName: "CONTENT", sectionTitle: "Trade-off" });
+title(s, "8 · Accuracy versus total runtime");
+figure(s, "pareto_runtime.png", 0.5, 1.3, 7.2, 4.8, "Observed accuracy–runtime Pareto frontier");
+const coresetFront = N.pareto.filter(r=>r.method==="coreset");
+const dominated = coresetFront.filter(r=>r.dominated).length;
+const yearOnly = N.ablation.find(r=>r.model==="year only");
+const noYear = N.ablation.find(r=>r.model==="without year");
+const gram = N.gram[0];
+bullets(s, [
+  [{text: "Dominated coreset settings: ", bold:true}, {text: `${dominated}/${coresetFront.length} are beaten on both objectives (weakly on each, strictly on at least one).`}],
+  [{text: "Year ablation: ", bold:true}, {text: `RMSE year only ${f(yearOnly["test RMSE"],3)}, without year ${f(noYear["test RMSE"],3)}. Interpret retrospective R² cautiously.`}],
+  [{text: "Compact exact objective: ", bold:true}, {text: `Gram solver RMSE ${f(gram["test RMSE"],3)}, time ${f(gram["median time"],3)} s; numerical conditioning matters.`}],
+  [{text: "Controls: ", bold:true}, {text: "Uniform with replacement, ESS, leverage and memory diagnostics in RESULTS.md."}],
+], {x:7.95,y:1.55,w:4.75,h:5.2,fontSize:14});
+s.addNotes("The Pareto plot is descriptive, not used to choose the summary size. The primary comparison is at fixed m, and the coreset rule is unchanged.");
+
+// 9. Conclusion
 pres.addSection({ title: "Conclusion" });
 s = pres.addSlide({ masterName: "CONCLUSION_DARK", sectionTitle: "Conclusion" });
 s.addText(`Validation-selected coreset: ${i0(m0)} rows (${pct(m0 / N.n, 1)} of training)`, { placeholder: "title" });
