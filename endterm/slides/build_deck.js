@@ -8,6 +8,8 @@ const HERE = __dirname;
 const FIG = path.join(HERE, "..", "figures_v2");
 const N = JSON.parse(fs.readFileSync(path.join(HERE, "numbers_v2.json"), "utf8"));
 if (N.schema_version !== 3) throw new Error("Run corrected notebook and collect_numbers.py first");
+const currentKey = JSON.parse(fs.readFileSync(path.join(HERE,"..","outputs_v2","key_numbers.json"),"utf8"));
+if (N.run_utc !== currentKey.run_utc || currentKey.schema_version !== 3) throw new Error("Stale slide numbers: rerun collect_numbers.py");
 const OUTFILE = path.join(HERE, "endterm_presentation_v2.pptx");
 
 const THEME = {
@@ -178,7 +180,7 @@ methods.forEach(([h, b, col], k) => {
 figure(s, "plot1_rmse_vs_m.png", 6.15, 1.3, 6.6, 4.4, "Plot 1: test RMSE vs rows kept");
 text(s, [
   { text: "Takeaway: ", options: { bold: true } },
-  { text: `at m = 1,000 length-squared and the coreset add ${f(N.excess_1000['length-squared'], 3)} and ${f(N.excess_1000.coreset, 3)} to the full-model RMSE, uniform adds ${f(N.excess_1000.uniform, 3)}. Selected m = ${i0(m0)} by validation (${N.validation_met ? "1% tolerance met" : "tolerance unmet; largest size"}).` },
+  { text: `at m = ${i0(N.small_m)} length-squared and the coreset change full-model RMSE by ${f(N.excess_small['length-squared'], 3)} and ${f(N.excess_small.coreset, 3)}; uniform changes it by ${f(N.excess_small.uniform, 3)}. Selected m = ${i0(m0)} by validation (${N.validation_met ? "1% tolerance met" : "tolerance unmet; largest size"}).` },
 ], { x: 6.25, y: 5.8, w: 6.45, h: 0.95, fontSize: 13 });
 s.addNotes("Each point is the median of 5 runs with new seeds; bars are min to max. Uniform draws m rows without replacement. The coreset curve is explained on slides 5 to 7. Sizes: 500, 1,000, 2,000, 5,000, 10,000, 20,000 rows.");
 
@@ -187,9 +189,10 @@ s = pres.addSlide({ masterName: "CONTENT", sectionTitle: "Scaling" });
 title(s, "4 · Time: build + train against T_full");
 figure(s, "plot2_time_vs_m.png", 0.5, 1.3, 6.9, 4.6, "Plot 2: time vs rows kept");
 const sp = N.speedup;
-const srow = (name, key) => [name, ...[1000, 5000, 20000].map((m) => ({ text: sp[key][m] >= 1 ? `${f(sp[key][m], 1)}×` : `${f(sp[key][m], 2)}×`, bold: key === "coreset" }))];
+const representativeSizes = [N.sizes[1],N.sizes[3],N.sizes[N.sizes.length-1]];
+const srow = (name, key) => [name, ...representativeSizes.map((m) => ({ text: sp[key][m] >= 1 ? `${f(sp[key][m], 1)}×` : `${f(sp[key][m], 2)}×`, bold: key === "coreset" }))];
 text(s, [{ text: "Speed-up = T_full ÷ (T_build + T_train), median of 5 runs", options: { bold: true } }], { x: 7.7, y: 1.35, w: 5.0, h: 0.35, fontSize: 13 });
-table(s, ["Method", "m = 1k", "m = 5k", "m = 20k"], [
+table(s, ["Method", ...representativeSizes.map(m=>`m=${i0(m)}`)], [
   srow("uniform", "uniform"), srow("length-squared", "length-squared"), srow("sparse sketch", "sparse sketch"),
   srow("coreset", "coreset"), srow("Gaussian sketch", "gaussian sketch"),
 ], { x: 7.7, y: 1.8, w: 5.0, colW: [2.45, 0.85, 0.85, 0.85], rowH: 0.4, fontSize: 13 });
