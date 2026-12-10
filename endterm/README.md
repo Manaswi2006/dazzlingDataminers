@@ -4,7 +4,7 @@ CSE558 Data Science · Monsoon 2026 · IIIT-Delhi · dazzlingDataminers.
 
 **Research question:** At matched summary sizes, which row-sampling/sketching method preserves retrospective reporting-delay regression accuracy best, after including the construction cost? Does the accuracy gain of a sensitivity coreset justify its overhead relative to uniform sampling?
 
-**Status of revised analysis:** The corrected source and verification tests are in this branch. The original 224 MB raw JSON is not committed. The revised real-data notebook has not yet been executed here; do not quote old numerical results as revised results. The earlier `outputs/`, `figures/`, `slides/numbers.json` and `slides/endterm_presentation.pptx` are historical artifacts. The corrected run writes to `outputs_v2/`, `figures_v2/`, `slides/numbers_v2.json` and `slides/endterm_presentation_v2.pptx`. The corrected deck builder refuses legacy numbers.
+**Status of revised analysis:** The corrected source and verification tests are in this branch. The original 224 MB raw JSON is not committed. The revised real-data notebook has not yet been executed here; do not quote old numerical results as revised results. The earlier `outputs/`, `figures/`, `slides/numbers.json` and `slides/endterm_presentation.pptx` are historical artifacts. The corrected run writes to `outputs_v2/`, `figures_v2/`, `slides/numbers_v2.json` and `slides/endterm_presentation_v2.pptx`. The corrected deck builder refuses legacy numbers. Six synthetic unit tests have been executed successfully on source copies verified against their Git blob hashes. The saved pre-filter train and test ID lists contain 112,998 and 28,249 unique IDs respectively, with zero overlap. The full real-data run remains mandatory.
 
 ## Data and setup
 
@@ -19,6 +19,7 @@ cd dazzlingDataminers
 python -m pip install -r requirements.txt
 cd endterm
 python -m unittest -v test_methodology
+python smoke_test.py
 python build_notebook.py
 python -m jupyter nbconvert --to notebook --execute --inplace --ExecutePreprocessor.timeout=-1 endterm.ipynb
 python build_report.py
@@ -55,7 +56,8 @@ After a successful run check:
 |---|---|
 | [REPORT.md](REPORT.md) | Methodology, rubric mapping, assumptions, limitations and interpretation |
 | methodology.py | Training-only feature design, validation selection, empirical coreset utilities |
-| test_methodology.py | Data-independent synthetic tests |
+| test_methodology.py | Data-independent synthetic unit tests |
+| smoke_test.py | Isolated synthetic notebook/report integration check |
 | prepare.py | Deterministic cleaning |
 | build_notebook.py / endterm.ipynb | Canonical notebook generator / notebook |
 | build_report.py | Generates RESULTS.md from completed revised results |
