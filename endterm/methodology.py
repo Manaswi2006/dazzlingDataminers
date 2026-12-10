@@ -14,7 +14,7 @@ QUALITY = ("date_precise", "time_ok", "duration_ok", "shape_missing", "nuforc_ho
 RARE_MIN = 1000
 ROUGH_SIZE = 1000
 
-def design(use, fit_mask):
+def design(use, fit_mask, excluded=(), only=None):
     """Fit preprocessing on fit_mask, transform all rows in their original order."""
     fit_mask = np.asarray(fit_mask, dtype=bool)
     assert len(fit_mask) == len(use) and fit_mask.any()
@@ -44,6 +44,10 @@ def design(use, fit_mask):
         categorical = pd.Series(pd.Categorical(values, categories=[reference] + [v for v in levels if v != reference]), index=use.index)
         encoded.append(pd.get_dummies(categorical, prefix=c, dtype=float, drop_first=True))
     X = pd.concat([num, flags, *encoded], axis=1)
+    if only is not None:
+        X = X.loc[:, X.columns.isin(only)]
+    if excluded:
+        X = X.loc[:, ~X.columns.isin(excluded)]
     keep = X.loc[fit_mask].std(ddof=0) > 0
     X = X.loc[:, keep]
     arr = X.to_numpy(dtype=float)
@@ -152,4 +156,22 @@ def ablation_table(A, b, A_eval, b_eval, names):
     for name, ids in groups.items():
         rmse, r2 = metrics(A_eval[:, ids], b_eval, solve(A[:, ids], b))
         rows.append({"model": name, "test RMSE": rmse, "test R2": r2})
+    return pd.DataFrame(rows)
+
+def ablation_from_raw(use, fit_mask, eval_mask, target):
+    """Refit the independent feature basis for each predeclared ablation."""
+    fit_mask, eval_mask = np.asarray(fit_mask,bool), np.asarray(eval_mask,bool)
+    assert not (fit_mask & eval_mask).any()
+    specs = [
+        ("mean only", {"only":[]}),
+        ("year only", {"only":["year"]}),
+        ("without year", {"excluded":["year"]}),
+        ("without year or quality flags", {"excluded":["year",*QUALITY]}),
+        ("all features", {}),
+    ]
+    rows=[]
+    for label,kwargs in specs:
+        A, names = design(use,fit_mask,**kwargs)
+        rmse,r2=metrics(A[eval_mask],target[eval_mask],solve(A[fit_mask],target[fit_mask]))
+        rows.append({"model":label,"test RMSE":rmse,"test R2":r2,"design_columns":A.shape[1]})
     return pd.DataFrame(rows)
