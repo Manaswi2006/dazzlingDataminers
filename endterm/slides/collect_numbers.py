@@ -6,7 +6,7 @@ import pandas as pd
 
 OUT = Path(__file__).resolve().parent.parent / "outputs_v2"
 key = json.load(open(OUT / "key_numbers.json"))
-assert key.get("schema_version") == 2, "Run the corrected notebook first"
+assert key.get("schema_version") == 3, "Run the corrected notebook first"
 med = pd.read_csv(OUT / "medians.csv").set_index(["method", "m"])
 models = pd.read_csv(OUT / "model_comparison.csv")
 sens = pd.read_csv(OUT / "sensitivity_stats.csv", index_col=0)["value"]
@@ -48,7 +48,11 @@ nums = {
     "ablation": pd.read_csv(OUT / "ablation.csv").to_dict(orient="records"),
     "solvers": pd.read_csv(OUT / "solver_comparison.csv").to_dict(orient="records"),
     "paired": pd.read_csv(OUT / "paired_comparison.csv").to_dict(orient="records"),
+    "pareto": pd.read_csv(OUT / "pareto.csv").to_dict(orient="records"),
+    "gram": pd.read_csv(OUT / "sufficient_statistics.csv").to_dict(orient="records"),
+    "memory": pd.read_csv(OUT / "memory_profile.csv").to_dict(orient="records"),
+    "leverage": pd.read_csv(OUT / "leverage_diagnostics.csv").to_dict(orient="records"),
     "pcr10_loss": float(models.loc[models.model == "PCR (k=10)", "test RMSE"].iloc[0] - full_rmse),
 }
-json.dump(nums, open(Path(__file__).with_name("numbers_v2.json"), "w"), indent=2)
+json.dump(nums, open(Path(__file__).with_name("numbers_v2.json"), "w"), indent=2, allow_nan=False)
 print(json.dumps({k: nums[k] for k in ["at_chosen", "speedup", "gap_ratio", "row_norms"]}, indent=1))
