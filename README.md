@@ -2,9 +2,7 @@
 
 CSE558 Data Science, Monsoon 2026, IIIT-Delhi. Midterm project.
 
-> **End-term project (scalable training):** see [`endterm/`](endterm/README.md). It reuses this cleaning
-> and this split, fits least squares to the reporting delay, and compares length-squared sampling, Gaussian
-> and sparse sketches and a sensitivity coreset against uniform sampling. Slides are in `endterm/slides/`.
+> **End-term project (scalable training):** see [`endterm/README.md`](endterm/README.md) and [`endterm/REPORT.md`](endterm/REPORT.md) for the corrected methodology and run commands. Revised real-data results must be generated from the original JSON. Earlier `endterm/outputs/`, `endterm/figures/` and `endterm/slides/endterm_presentation.pptx` are legacy artifacts, not corrected results. The revised run uses separate `_v2` paths.
 
 We parse and clean the raw NUFORC UFO sighting reports, split them 80/20 into an
 exploration set and a confirmation set (seed 42), explore the exploration set, and run

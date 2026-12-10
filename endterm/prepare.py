@@ -1,9 +1,10 @@
 """Cleaning from the midterm notebook, packaged as one function for the end-term work.
 
-Every step is the same as in ../notebook.ipynb (sections 2 and 3); only the printing is gone.
+Deterministic cleaning from ../notebook.ipynb; learned shape grouping is deferred until after splitting.
 `load_clean()` returns one row per report (141,247 rows) with the parsed and flagged columns.
 """
 import re
+import hashlib
 from pathlib import Path
 
 import numpy as np
@@ -11,6 +12,17 @@ import pandas as pd
 
 ROOT = Path(__file__).resolve().parent.parent
 DATA_PATH = ROOT / "data" / "nuforc_reports.json"
+EXPECTED_SHA256 = "f9406ef4e239829b275c1ad8687f423ec5d7f09d9cf030e177938eddad326750"
+
+def verify_data(path):
+    digest = hashlib.sha256()
+    with open(path, "rb") as handle:
+        for block in iter(lambda: handle.read(1024*1024), b""):
+            digest.update(block)
+    actual = digest.hexdigest()
+    if actual != EXPECTED_SHA256:
+        raise ValueError(f"Raw dataset SHA-256 mismatch: {actual}. Use the original midterm JSON (see README).")
+    return actual
 
 UNIT_SECONDS = {
     "s": 1, "sec": 1, "secs": 1, "second": 1, "seconds": 1, "seg": 1, "segundos": 1,
@@ -77,6 +89,8 @@ def parse_duration(text):
 
 
 def load_clean(path=DATA_PATH):
+    if Path(path).resolve() == DATA_PATH.resolve():
+        print("Verified raw dataset SHA-256:", verify_data(path))
     raw = pd.read_json(path, lines=True, dtype=False)
     clean = raw.copy()
 
@@ -136,9 +150,7 @@ def load_clean(path=DATA_PATH):
     # shape
     clean["shape_missing"] = clean["shape"].isna()
     clean["shape_clean"] = clean["shape"].str.strip().str.lower().fillna("unknown")
-    counts = clean["shape_clean"].value_counts()
-    rare = counts[counts < 1000].index
-    clean["shape_group"] = clean["shape_clean"].mask(clean["shape_clean"].isin(rare), "other")
+    # Frequency-based shape grouping is learned later on training rows only.
 
     # country and state
     alias_to_group = {a: g for g, aliases in COUNTRY_ALIASES.items() for a in aliases}
