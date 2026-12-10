@@ -23,7 +23,7 @@ def main():
     if not KEY.exists():
         raise SystemExit("No complete corrected run. Execute endterm.ipynb first.")
     k = json.loads(KEY.read_text())
-    assert k["schema_version"] == 2
+    assert k["schema_version"] == 3
     sizes, reps, m = k["sizes"], k["reps"], k["m_chosen"]
     assert len(sizes) >= 5 and reps == 5 and m in sizes
     runs = pd.read_csv(OUT / "runs.csv")
@@ -52,11 +52,21 @@ def main():
     slopes = pd.read_csv(OUT / "slopes.csv").rename(columns={"Unnamed: 0":"method"})
     ablation = pd.read_csv(OUT / "ablation.csv")
     temporal = pd.read_csv(OUT / "temporal_validation.csv")
+    pareto = pd.read_csv(OUT / "pareto.csv")
+    wr = pd.read_csv(OUT / "uniform_replacement_medians.csv")
+    diag = pd.read_csv(OUT / "sampling_diagnostics.csv")
+    leverage = pd.read_csv(OUT / "leverage_diagnostics.csv")
+    memory = pd.read_csv(OUT / "memory_profile.csv")
+    gram = pd.read_csv(OUT / "sufficient_statistics.csv")
+    ranks = pd.read_csv(OUT / "summary_ranks.csv")
+    nonlinear_path = OUT / "nonlinear_year.csv"
+    cs_front = pareto[pareto.method=="coreset"]
+    assert len(cs_front)==len(sizes) and len(wr)==len(sizes)
     text = [
         "# CSE558 End-Term — Corrected experimental results",
-        "Generated from schema-version-2 real-data outputs. Methodological definitions and limitations: [REPORT.md](REPORT.md).",
+        "Generated from schema-version-3 real-data outputs. Methodological definitions and limitations: [REPORT.md](REPORT.md).",
         "## Fixed dataset and model",
-        f"Training rows: {k['n']:,}; test rows: {k['n_test']:,}; design columns (including intercept): {k['d']}; numerical rank: {k['rank']}. Full OLS test RMSE: {k['full_rmse']:.6f}; test R²: {k['full_r2']:.6f}; median full fit: {k['T_full']:.6f} s. RMSE is in natural-log delay units.",
+        f"Training rows: {k['n']:,}; test rows: {k['n_test']:,}; design columns (including intercept): {k['d']}; numerical rank: {k['rank']}; condition number: {k['condition_number']:.5g}. Full OLS test RMSE: {k['full_rmse']:.6f}; test R²: {k['full_r2']:.6f}; median full fit: {k['T_full']:.6f} s. RMSE is in natural-log delay units.",
         table(full),
         "## Validation-only size selection",
         f"Selected {m:,} rows ({100*m/k['n']:.3f}% of training), with tolerance {100*k['validation_tolerance']:.1f}%. " + ("The tolerance was met on inner validation." if k["validation_met"] else "No size met the tolerance; the largest was selected and the tolerance is not claimed."),
@@ -79,18 +89,34 @@ def main():
         "## Alternative full-data solver",
         table(qr),
         "Speed-up figures refer to the fixed NumPy least-squares solver. Do not claim all full-data solvers are slower.",
+        "## Accuracy–runtime Pareto analysis",
+        f"{int(cs_front.dominated.sum())}/{len(cs_front)} coreset configurations are dominated in median runtime and RMSE by at least one other tested summary configuration. This is a descriptive test-set frontier, not a method or size selection rule.",
+        table(pareto),
+        "## Replacement and effective sample size",
+        "Uniform without replacement remains the mandated baseline. A separate uniform-with-replacement run isolates replacement effects. Draw-level ESS describes weight concentration; aggregate-row ESS also accounts for repeated rows. Neither is the actual regression information content.",
+        table(wr[["m","test_rmse","test_r2","t_total","unique_rows","ess_unique"]]),
+        table(diag[diag.m==m]),
+        "## Design conditioning and sampled rank", table(ranks),
+        "## Sensitivity versus augmented leverage", table(leverage),
+        "The coreset rule is unchanged. Leverage provides a geometric diagnostic, not an extra optimized coreset or a proof that the prescribed empirical scores upper-bound all losses.",
+        "## Memory and compact exact objective", table(memory), table(gram),
+        "Retained-array bytes and separately profiled Python/NumPy traced peak allocations are not total process RSS; native library allocations can be excluded. The compact Gram objective is exact in real arithmetic but solving via normal equations can amplify conditioning errors. Compare the reported objective and residuals rather than assuming identical numerical solutions.",
+        "## Nonlinear-year diagnostic",
+        table(pd.read_csv(nonlinear_path)) if nonlinear_path.exists() else "Year feature unavailable in the identifiable training design; diagnostic not run.",
         "## Required figures",
     ]
     for filename, label in [
         ("plot1_rmse_vs_m","Plot 1 — test RMSE"),("plot2_time_vs_m","Plot 2 — time"),
         ("sensitivity_hist","Sensitivity distribution"),("plot3_gap_train","Plot 3 — training gap"),
         ("plot4_gap_test","Plot 4 — mean-loss test gap"),("plot4_literal_sse","Supplement — literal summed-SSE test gap"),
-        ("plot5_param_diff","Plot 5 — prediction-vector difference")]:
+        ("plot5_param_diff","Plot 5 — prediction-vector difference"),("pareto_runtime","Supplement — accuracy/runtime frontier"),("leverage_vs_sensitivity","Supplement — empirical sensitivity versus leverage")]:
         fig = ROOT / "figures_v2" / (filename+".png")
         assert fig.exists(), f"Missing {fig}"
         text.append(f"![{label}](figures_v2/{filename}.png)")
     text.extend(["## Limitations", "Retrospective self-selected reports; finite collection window; previously examined midterm confirmation set; no causal or prospective claim; empirical sensitivity does not prove a universal coreset guarantee. Timing excludes common ingestion/preprocessing and depends on hardware. See REPORT.md."])
     target = ROOT / "RESULTS.md"
+    env = json.loads((OUT/"environment.json").read_text())
+    text.extend(["## Runtime environment", "Platform: "+env["platform"]+"; Python: "+env["python"]+"; NumPy: "+env["numpy"]+"; SciPy: "+env["scipy"]+". Thread settings and BLAS configuration: [environment.json](outputs_v2/environment.json)."])
     target.write_text("\n\n".join(text)+"\n",encoding="utf-8")
     print("Wrote",target)
 
