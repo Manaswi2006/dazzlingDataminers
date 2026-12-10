@@ -1,98 +1,64 @@
-# End-term: scalable least squares on NUFORC reporting delays
+# End-term: scalable least squares on recorded NUFORC reporting delays
 
-CSE558 Data Science, Monsoon 2026, IIIT-Delhi. End-term project (scalable training).
+CSE558 Data Science · Monsoon 2026 · IIIT-Delhi · dazzlingDataminers.
 
-**Problem.** Predict how long after a sighting a report is filed, `y = log(1 + delay in days)`, from what the report
-says about the sighting (when, where, what shape, how long). We fit least squares on the full training set, then ask
-how few rows give the same model and how much time that saves.
+**Research question:** At matched summary sizes, which row-sampling/sketching method preserves retrospective reporting-delay regression accuracy best, after including the construction cost? Does the accuracy gain of a sensitivity coreset justify its overhead relative to uniform sampling?
 
-The presentation is [`slides/endterm_presentation.pptx`](slides/endterm_presentation.pptx), 9 slides.
+**Status of revised analysis:** The corrected source and verification tests are in this branch. The original 224 MB raw JSON is not committed. The revised real-data notebook has not yet been executed here; do not quote old numerical results as revised results. The earlier `outputs/`, `figures/`, `slides/numbers.json` and `slides/endterm_presentation.pptx` are historical artifacts. The corrected run writes to `outputs_v2/`, `figures_v2/`, `slides/numbers_v2.json` and `slides/endterm_presentation_v2.pptx`. The corrected deck builder refuses legacy numbers.
 
-## Methods, all from the course lectures
+## Data and setup
 
-| Piece | Lecture |
-|---|---|
-| Least squares = MLE under Gaussian noise; ridge = MAP with a Gaussian prior | L9, L10 |
-| Principal-component regression on the top-k right singular vectors | L20 |
-| Length-squared row sampling, reweighted by 1/(m p_i) | L21 |
-| Gaussian sketch-and-solve, N(0, 1/m) entries | L18, L19, L22 |
-| Sparse sketch, one nonzero per column (hashing with random signs, as in Count-Min) | L13, L15, L16, L22 |
-| Uniform sampling (baseline) and the sensitivity coreset | end-term guidelines |
+Download the raw `nuforc_reports.json` from the [Kaggle UFO Sightings dataset](https://www.kaggle.com/datasets/joebeachcapital/ufo-sightings), originally from NUFORC and scraped by Timothy Renner. Place it at `data/nuforc_reports.json` in the repository root. Use the same original raw file as the midterm, not the preprocessed CSV.
 
-## Setup
+Expected SHA-256: `F9406EF4E239829B275C1AD8687F423EC5D7F09D9CF030E177938EDDAD326750`.
 
-| Item | Value |
-|---|---|
-| Rows used | 138,601 of the 141,247 cleaned reports: people's reports with a valid date and a reporting delay of at least -1 day |
-| Features | 107 after one-hot encoding, so 138,601 x 107 = 14.8M cells |
-| Split | the midterm 80/20 split, seed 42, never redrawn: 110,920 training rows (exploration set) and 27,681 test rows (confirmation set) |
-| Reduction | rows only; all 108 columns (107 features + intercept) are kept |
-| Summary sizes | 500, 1,000, 2,000, 5,000, 10,000 and 20,000 rows |
-| Repetitions | 5 per size and method, with new seeds; medians are reported |
-| Tuning | ridge λ and PCR k chosen on a 20% validation slice of the training set; the test set is only scored |
+Use Python 3.12 and install the root requirements. Node.js and pptxgenjs are needed only for slides.
 
-## Results (median of 5 runs)
-
-Full least squares: test RMSE 2.1135, test R² 0.478. The full fit takes about 1.0 s with `numpy.linalg.lstsq`.
-
-At m = 5,000 rows (4.5% of the training set):
-
-| Method | Test RMSE | Training gap | Speed-up over the full fit |
-|---|---|---|---|
-| uniform | 2.1345 | 1.92% | ~38x |
-| length-squared | 2.1332 | 1.75% | ~33x |
-| sparse sketch | 2.1374 | 2.19% | ~19x |
-| Gaussian sketch | 2.1362 | 2.32% | 0.12x (slower than the full fit) |
-| **coreset** | **2.1260** | **1.22%** | ~10x |
-
-- **Coreset vs uniform.** The training gap is 1.2 to 1.6 times smaller at every size. At m = 5,000 the coreset's
-  extra test RMSE over the full model is 41% smaller than uniform's (0.0125 against 0.0210).
-- **Slopes (log-log).** The training gap falls with slope -1.14 and the parameter difference with slope -0.62. For
-  least squares `F(y) - opt = ||A(y - x*)||^2`, so the loss gap is the squared parameter error.
-- **Gaussian sketch.** Applying the dense sketch costs m·n·d, which is more than solving the problem. This is L22's
-  rule that a sketch must cost less to apply than the problem costs to solve.
-
-Times are wall-clock on one laptop and change slightly from run to run. Everything else is fixed by the seeds.
-
-## Run
-
-Setup and data placement are as in the main [README](../README.md). From this folder:
-
-```
-python build_notebook.py                     # writes endterm.ipynb from its cell sources
-python -m jupyter nbconvert --to notebook --execute --inplace endterm.ipynb
-```
-
-The run takes about 6 minutes; most of it is the dense Gaussian sketch. It rewrites `figures/` and `outputs/`.
-
-To rebuild the slides from those outputs (needs Node.js and the `pptxgenjs` npm package):
-
-```
+```bash
+cd dazzlingDataminers
+python -m pip install -r requirements.txt
+cd endterm
+python -m unittest -v test_methodology
+python build_notebook.py
+python -m jupyter nbconvert --to notebook --execute --inplace --ExecutePreprocessor.timeout=-1 endterm.ipynb
+python build_report.py
 cd slides
-python collect_numbers.py                    # gathers the quoted numbers into numbers.json
-node build_deck.js                           # writes endterm_presentation.pptx
+npm install pptxgenjs
+python collect_numbers.py
+node build_deck.js
 ```
 
-`build_deck.js` also calls a theme helper named by the `APPLY_THEME` environment variable. Without it, the slides
-use PowerPoint's default theme colours. Every number on the slides comes from `outputs/`, none is typed in by hand.
+On Windows use the same commands from PowerShell. Optional custom theme: set APPLY_THEME to a valid helper module; otherwise the deck is built without that helper. No raw file is uploaded by these commands.
+
+After a successful run check:
+- `outputs_v2/key_numbers.json` exists and reports schema_version 2; its presence means the full notebook reached the final cell.
+- `outputs_v2/runs.csv` contains 150 records (6 sizes × 5 repetitions × 5 methods); each method/size has five runs.
+- `outputs_v2/validation_medians.csv` supports the selected size; inspect validation_met before claiming the tolerance was met.
+- Check `ablation.csv`, `temporal_validation.csv`, `solver_comparison.csv`, `paired_comparison.csv` and the generated `RESULTS.md`.
+- Review the five plots, the supplementary literal-SSE plot and sensitivity histogram, then open the revised slide deck and check readability. Do not present the legacy deck.
+
+## Experimental protocol
+
+- Preserve the saved outer 80/20 split by report_link; verify no overlap. It was previously examined in the midterm, so it is held out of end-term fitting, not a globally fresh independent sample.
+- Retrospective target: natural log(1 + recorded delay in days); negative one-day delays clipped by convention. No report/posting date or delay is a feature. Model performance is in log units, not calendar days.
+- Fit category frequency grouping, one-hot vocabulary, imputation and standardization exclusively on fit rows. Inner validation refits preprocessing independently.
+- Use least squares with the same weighted solver across all summaries. Compare full OLS with validation-tuned ridge and PCR, mean baseline, and an alternative pivoted-QR full fit.
+- Six sizes: 500, 1,000, 2,000, 5,000, 10,000, 20,000; five distinct repetitions each; uniform, length-squared, Gaussian sketch, sparse signed sketch, empirical sensitivity coreset.
+- Choose the smallest coreset size meeting a predeclared 1% median validation RMSE tolerance; use the largest and report failure if no size meets it. Never choose size using test RMSE.
+- Cold-start build + train time includes row norms and five rough fits/residual passes where applicable. Timing begins after shared data preparation. Report median of each run's total time, not the sum of separate medians.
+- Plot 4 uses mean squared loss in its ratio to compare unequal split sizes; the literal summed-SSE version and same-test-set comparison are also exported. Plot 5 compares test predictions, avoiding non-identifiable coefficients.
+- No hypothesis-test p-values are required or manufactured. Report absolute accuracy, descriptive paired wins, effect sizes, min–max bars and computational costs.
 
 ## Files
 
-| Path | Contents |
+| File | Purpose |
 |---|---|
-| `prepare.py` | the midterm cleaning (same steps as `../notebook.ipynb`), as one function `load_clean()` |
-| `build_notebook.py` | source of `endterm.ipynb` |
-| `endterm.ipynb` | features, models, sampling, sketches, coreset, plots |
-| `figures/plot1_rmse_vs_m` | Plot 1: test RMSE against summary size, all methods |
-| `figures/plot2_time_vs_m` | Plot 2: T_build + T_train against summary size, with T_full |
-| `figures/sensitivity_hist` | histogram of s_i / S on log axes |
-| `figures/plot3_gap_train`, `plot4_gap_test`, `plot5_param_diff` | coreset Plots 3 to 5 |
-| `outputs/runs.csv` | every run: size, repetition, method, times, metrics |
-| `outputs/medians.csv` | medians per method and size |
-| `outputs/speedup.csv` | T_full / (T_build + T_train) |
-| `outputs/model_comparison.csv` | least squares against ridge, PCR and the mean |
-| `outputs/sensitivity_stats.csv` | total sensitivity S, its spread, and the worst α |
-| `outputs/row_norms.csv` | how uneven the row lengths are |
-| `outputs/slopes.csv` | log-log slopes of Plots 3 and 5 |
-| `outputs/summary_m5000.csv` | every metric at the chosen size |
-| `slides/` | deck source, collected numbers and the `.pptx` |
+| [REPORT.md](REPORT.md) | Methodology, rubric mapping, assumptions, limitations and interpretation |
+| methodology.py | Training-only feature design, validation selection, empirical coreset utilities |
+| test_methodology.py | Data-independent synthetic tests |
+| prepare.py | Deterministic cleaning |
+| build_notebook.py / endterm.ipynb | Canonical notebook generator / notebook |
+| build_report.py | Generates RESULTS.md from completed revised results |
+| outputs_v2/ | Revised run tables, created locally by executing notebook |
+| figures_v2/ | Revised plots, created locally |
+| slides/ | Revised deck generator; legacy PPTX retained for provenance |
